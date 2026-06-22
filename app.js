@@ -1,6 +1,6 @@
 // 가족스케줄 — 클라이언트. Cloudflare Worker(KV)와 가족코드+비번으로 동기화.
 // ⚠️ 배포 후 아래 API 를 본인 Worker 주소로 교체하세요. (localStorage 'fs:api' 로도 덮어쓰기 가능)
-const API = localStorage.getItem("fs:api") || "https://family-schedule-api.CHANGE-ME.workers.dev";
+const API = localStorage.getItem("fs:api") || "https://family-schedule-api.junyoung-cha83.workers.dev";
 
 const PALETTE = ["#38bdf8", "#fb7185", "#34d399", "#fbbf24", "#a78bfa", "#f97316", "#22d3ee", "#e879f9"];
 const WD = ["일", "월", "화", "수", "목", "금", "토"];

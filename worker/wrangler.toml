@@ -6,4 +6,4 @@ compatibility_date = "2025-05-01"
 #   cd worker && npx wrangler kv namespace create SCHED
 [[kv_namespaces]]
 binding = "SCHED"
-id = "PUT_KV_NAMESPACE_ID_HERE"
+id = "c641fe84bb1e4b19a7bffdd8d833381d"
