@@ -1,0 +1,273 @@
+// 가족스케줄 — 클라이언트. Cloudflare Worker(KV)와 가족코드+비번으로 동기화.
+// ⚠️ 배포 후 아래 API 를 본인 Worker 주소로 교체하세요. (localStorage 'fs:api' 로도 덮어쓰기 가능)
+const API = localStorage.getItem("fs:api") || "https://family-schedule-api.CHANGE-ME.workers.dev";
+
+const PALETTE = ["#38bdf8", "#fb7185", "#34d399", "#fbbf24", "#a78bfa", "#f97316", "#22d3ee", "#e879f9"];
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+
+const $ = (s) => document.querySelector(s);
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const todayStr = () => ymd(new Date());
+
+let state = { code: "", pw: "", members: [], events: [], rev: -1 };
+let view = new Date(); view.setDate(1);
+let selDate = todayStr();
+let editingEventId = null;
+let evMember = null;     // 일정 모달에서 선택된 담당자 id
+
+// ── 로컬 저장 ──
+const saveCreds = () => { localStorage.setItem("fs:code", state.code); localStorage.setItem("fs:pw", state.pw); };
+const cacheData = () => localStorage.setItem("fs:data:" + state.code, JSON.stringify({ members: state.members, events: state.events, rev: state.rev }));
+const loadCache = (c) => { try { return JSON.parse(localStorage.getItem("fs:data:" + c) || "null"); } catch { return null; } };
+
+// ── API ──
+async function apiGet() {
+  const u = `${API}/?code=${encodeURIComponent(state.code)}&pw=${encodeURIComponent(state.pw)}`;
+  const r = await fetch(u, { cache: "no-store" });
+  return { status: r.status, ...(await r.json()) };
+}
+async function apiOp(op, payload) {
+  const r = await fetch(API, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: state.code, pw: state.pw, op, payload }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && Array.isArray(j.events)) {
+    state.members = j.members; state.events = j.events; state.rev = j.rev;
+    cacheData(); render(); setSync(true);
+  }
+  return { status: r.status, ...j };
+}
+
+// ── 입장 ──
+const obMsg = (t, cls = "") => { const e = $("#obMsg"); e.textContent = t; e.className = "ob-msg " + cls; };
+async function tryJoin(code, pw) {
+  code = code.trim().toLowerCase();
+  if (!code || !pw) return obMsg("가족 코드와 비밀번호를 입력하세요.", "err");
+  state.code = code; state.pw = pw;
+  obMsg("확인 중…");
+  let res;
+  try { res = await apiGet(); } catch { return obMsg("연결 실패 — 네트워크/Worker 주소 확인.", "err"); }
+  if (res.status === 401) return obMsg("비밀번호가 틀렸습니다.", "err");
+  if (res.exists === false) {
+    if (!confirm(`'${code}' 가족이 아직 없어요.\n이 코드/비밀번호로 새로 만들까요?`)) return obMsg("");
+    const r = await apiOp("init", { members: [] });
+    if (r.status !== 200) return obMsg("생성 실패 — 다시 시도하세요.", "err");
+    return enterApp();
+  }
+  if (res.exists) { state.members = res.members; state.events = res.events; state.rev = res.rev; return enterApp(); }
+  obMsg("알 수 없는 응답.", "err");
+}
+function enterApp() {
+  saveCreds(); cacheData();
+  $("#onboard").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  $("#curCode").textContent = state.code;
+  render(); setSync(true); startPoll();
+}
+
+// ── 동기화 ──
+function setSync(ok) {
+  const e = $("#sync");
+  e.textContent = ok ? "동기화 " + new Date().toLocaleTimeString("ko", { hour: "2-digit", minute: "2-digit" }) : "오프라인";
+  e.classList.toggle("off", !ok);
+}
+async function refresh() {
+  try {
+    const res = await apiGet();
+    if (res.status === 200 && res.exists && res.rev !== state.rev) {
+      state.members = res.members; state.events = res.events; state.rev = res.rev; cacheData(); render();
+    }
+    setSync(res.status === 200);
+  } catch { setSync(false); }
+}
+function startPoll() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(refresh, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+}
+
+// ── 달력 ──
+const memberById = (id) => state.members.find((m) => m.id === id);
+function eventsByDate() {
+  const map = {};
+  for (const e of state.events) (map[e.date] = map[e.date] || []).push(e);
+  for (const k in map) map[k].sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+  return map;
+}
+function render() {
+  $("#title").textContent = `${view.getFullYear()}.${view.getMonth() + 1}`;
+  if (!$("#weekrow").children.length)
+    $("#weekrow").innerHTML = WD.map((d, i) => `<div class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
+  renderCalendar();
+  renderDayPanel();
+}
+function renderCalendar() {
+  const cal = $("#calendar"); cal.innerHTML = "";
+  const y = view.getFullYear(), m = view.getMonth();
+  const first = new Date(y, m, 1);
+  const start = new Date(first); start.setDate(1 - first.getDay()); // 그 주 일요일부터
+  const byDate = eventsByDate();
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const ds = ymd(d), dow = d.getDay();
+    const cell = document.createElement("div");
+    cell.className = "cell" + (d.getMonth() !== m ? " oth" : "") + (dow === 0 ? " sun" : dow === 6 ? " sat" : "")
+      + (ds === todayStr() ? " today" : "") + (ds === selDate ? " sel" : "");
+    cell.innerHTML = `<span class="dn">${d.getDate()}</span>`;
+    const evs = byDate[ds] || [];
+    evs.slice(0, 3).forEach((e) => {
+      const c = memberById(e.memberId)?.color || "#8aa0b6";
+      const div = document.createElement("div");
+      div.className = "ev"; div.style.background = c;
+      div.textContent = (e.time ? e.time + " " : "") + e.title;
+      cell.appendChild(div);
+    });
+    if (evs.length > 3) { const mo = document.createElement("div"); mo.className = "more"; mo.textContent = `+${evs.length - 3}`; cell.appendChild(mo); }
+    cell.onclick = () => { selDate = ds; openDay(); render(); };
+    cal.appendChild(cell);
+  }
+}
+
+// ── 하루 패널 ──
+function openDay() { $("#dayPanel").classList.remove("hidden"); }
+function renderDayPanel() {
+  if ($("#dayPanel").classList.contains("hidden")) return;
+  const d = new Date(selDate + "T00:00");
+  $("#dpDate").textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
+  const list = $("#dpList"); list.innerHTML = "";
+  const evs = (eventsByDate()[selDate] || []);
+  if (!evs.length) { list.innerHTML = `<div class="dp-empty">일정이 없어요.<br>＋ 일정 추가로 만들어 보세요.</div>`; return; }
+  for (const e of evs) {
+    const mem = memberById(e.memberId);
+    const c = mem?.color || "#8aa0b6";
+    const row = document.createElement("div");
+    row.className = "evrow"; row.style.borderLeftColor = c;
+    row.innerHTML = `<span class="et">${e.time || "종일"}</span>
+      <div class="ebody"><div class="en">${esc(e.title)}</div>
+        ${e.memo ? `<div class="emeta">${esc(e.memo)}</div>` : ""}</div>
+      ${mem ? `<span class="who" style="background:${c}">${esc(mem.name)}</span>` : ""}`;
+    row.onclick = () => openEvent(e);
+    list.appendChild(row);
+  }
+}
+
+// ── 일정 추가/수정 ──
+function openEvent(ev) {
+  editingEventId = ev?.id || null;
+  $("#evTitle").textContent = ev ? "일정 수정" : "일정 추가";
+  $("#evName").value = ev?.title || "";
+  $("#evDate").value = ev?.date || selDate;
+  $("#evTime").value = ev?.time || "";
+  $("#evMemo").value = ev?.memo || "";
+  evMember = ev?.memberId || null;
+  renderEvMembers();
+  $("#evDelete").classList.toggle("hidden", !ev);
+  $("#eventModal").classList.remove("hidden");
+}
+function renderEvMembers() {
+  const box = $("#evMembers"); box.innerHTML = "";
+  const mk = (id, name, color) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (evMember === id ? " on" : "");
+    b.textContent = name;
+    if (evMember === id && color) b.style.background = color;
+    b.onclick = () => { evMember = (evMember === id ? null : id); renderEvMembers(); };
+    box.appendChild(b);
+  };
+  mk(null, "공용", null);
+  state.members.forEach((m) => mk(m.id, m.name, m.color));
+}
+async function saveEvent() {
+  const title = $("#evName").value.trim();
+  if (!title) return alert("제목을 입력하세요.");
+  const ev = {
+    id: editingEventId || uid(),
+    date: $("#evDate").value || selDate,
+    time: $("#evTime").value || "",
+    title, memo: $("#evMemo").value.trim(),
+    memberId: evMember,
+  };
+  selDate = ev.date;
+  $("#eventModal").classList.add("hidden");
+  await apiOp("upsertEvent", ev);
+  openDay();
+}
+async function deleteEvent() {
+  if (!editingEventId) return;
+  if (!confirm("이 일정을 삭제할까요?")) return;
+  $("#eventModal").classList.add("hidden");
+  await apiOp("deleteEvent", { id: editingEventId });
+}
+
+// ── 구성원 ──
+function renderMembers() {
+  const box = $("#memList"); box.innerHTML = "";
+  if (!state.members.length) box.innerHTML = `<div class="muted small">아직 구성원이 없어요. 아래에서 추가하세요.</div>`;
+  state.members.forEach((m) => {
+    const row = document.createElement("div");
+    row.className = "mem-row";
+    row.innerHTML = `<span class="mem-dot" style="background:${m.color}"></span><span class="mn">${esc(m.name)}</span>
+      <button class="del" title="삭제">삭제</button>`;
+    row.querySelector(".del").onclick = async () => { if (confirm(`'${m.name}' 삭제?`)) await apiOp("deleteMember", { id: m.id }); renderMembers(); };
+    box.appendChild(row);
+  });
+}
+async function addMember() {
+  const name = $("#memName").value.trim();
+  if (!name) return;
+  const color = $("#memColor").value || PALETTE[state.members.length % PALETTE.length];
+  $("#memName").value = "";
+  await apiOp("upsertMember", { id: uid(), name, color });
+  $("#memColor").value = PALETTE[state.members.length % PALETTE.length];
+  renderMembers();
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ── 이벤트 바인딩 ──
+$("#obJoin").onclick = () => tryJoin($("#obCode").value, $("#obPw").value);
+$("#obPw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#obJoin").click(); });
+
+$("#prevM").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
+$("#nextM").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+$("#btnToday").onclick = () => { const t = new Date(); view = new Date(t.getFullYear(), t.getMonth(), 1); selDate = todayStr(); render(); };
+$("#dpAdd").onclick = () => openEvent(null);
+$("#dpClose").onclick = () => { $("#dayPanel").classList.add("hidden"); render(); };
+$("#evSave").onclick = saveEvent;
+$("#evDelete").onclick = deleteEvent;
+document.querySelectorAll("[data-close-ev]").forEach((b) => (b.onclick = () => $("#eventModal").classList.add("hidden")));
+
+$("#btnMembers").onclick = () => { renderMembers(); $("#memberModal").classList.remove("hidden"); };
+$("#memAdd").onclick = addMember;
+document.querySelectorAll("[data-close-mem]").forEach((b) => (b.onclick = () => $("#memberModal").classList.add("hidden")));
+
+$("#btnMenu").onclick = () => $("#menuModal").classList.remove("hidden");
+document.querySelectorAll("[data-close-menu]").forEach((b) => (b.onclick = () => $("#menuModal").classList.add("hidden")));
+$("#btnReload").onclick = () => { refresh(); $("#menuModal").classList.add("hidden"); };
+$("#btnShare").onclick = async () => {
+  const txt = `[가족스케줄] 같이 봐요!\n앱: ${location.origin}${location.pathname}\n가족 코드: ${state.code}\n비밀번호: ${state.pw}`;
+  try { await navigator.clipboard.writeText(txt); alert("공유 문구를 복사했어요. 가족에게 보내세요."); }
+  catch { prompt("아래 문구를 복사해 가족에게 보내세요:", txt); }
+};
+$("#btnLeave").onclick = () => {
+  if (!confirm("이 기기에서 로그아웃할까요? (일정은 서버에 남아있어요)")) return;
+  localStorage.removeItem("fs:code"); localStorage.removeItem("fs:pw");
+  location.reload();
+};
+// 오버레이 바깥 탭 닫기
+document.querySelectorAll(".overlay").forEach((ov) => ov.addEventListener("click", (e) => { if (e.target === ov) ov.classList.add("hidden"); }));
+
+// ── 시작 ──
+(async () => {
+  const code = localStorage.getItem("fs:code"), pw = localStorage.getItem("fs:pw");
+  if (code && pw) {
+    state.code = code; state.pw = pw;
+    const cached = loadCache(code);
+    if (cached) { state.members = cached.members || []; state.events = cached.events || []; state.rev = cached.rev ?? -1; }
+    enterApp();   // 캐시로 즉시 표시 → 백그라운드 동기화
+    refresh();
+  }
+})();

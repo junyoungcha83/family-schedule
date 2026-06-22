@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<title>가족스케줄</title>
+<link rel="stylesheet" href="styles.css" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#0e1726" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="가족스케줄" />
+<link rel="apple-touch-icon" href="icon.svg" />
+</head>
+<body>
+
+<!-- 입장 화면 -->
+<section id="onboard" class="onboard">
+  <div class="ob-card">
+    <h1>👨‍👩‍👧 가족스케줄</h1>
+    <p class="ob-sub">가족 코드와 비밀번호를 알면 누구나 함께 보고 수정할 수 있어요.</p>
+    <label>가족 코드 <small>(가족이 함께 정한 이름, 영문/숫자)</small></label>
+    <input id="obCode" type="text" inputmode="latin" autocapitalize="off" placeholder="예: cha-family" />
+    <label>비밀번호</label>
+    <input id="obPw" type="password" placeholder="가족 공용 비밀번호" />
+    <button id="obJoin" class="btn primary big">입장 / 만들기</button>
+    <p id="obMsg" class="ob-msg"></p>
+  </div>
+</section>
+
+<!-- 메인 앱 -->
+<section id="app" class="app hidden">
+  <header class="topbar">
+    <button id="prevM" class="ic" title="이전 달">‹</button>
+    <button id="title" class="title">2026.6</button>
+    <button id="nextM" class="ic" title="다음 달">›</button>
+    <span class="grow"></span>
+    <span id="sync" class="sync">…</span>
+    <button id="btnToday" class="ic" title="오늘">오늘</button>
+    <button id="btnMembers" class="ic" title="가족 구성원">👥</button>
+    <button id="btnMenu" class="ic" title="설정">⋯</button>
+  </header>
+
+  <div class="weekrow" id="weekrow"></div>
+  <main id="calendar" class="calendar"></main>
+
+  <!-- 하루 일정 패널 -->
+  <div id="dayPanel" class="daypanel hidden">
+    <div class="dp-head">
+      <strong id="dpDate">날짜</strong>
+      <span class="grow"></span>
+      <button id="dpAdd" class="btn primary sm">＋ 일정 추가</button>
+      <button id="dpClose" class="ic" title="닫기">×</button>
+    </div>
+    <div id="dpList" class="dp-list"></div>
+  </div>
+</section>
+
+<!-- 일정 추가/수정 -->
+<div id="eventModal" class="overlay hidden">
+  <div class="sheet">
+    <div class="sheet-head"><span id="evTitle">일정 추가</span><button class="x" data-close-ev>×</button></div>
+    <div class="sheet-body">
+      <label>제목</label>
+      <input id="evName" type="text" placeholder="예: 가족 저녁식사" />
+      <div class="row2">
+        <div><label>날짜</label><input id="evDate" type="date" /></div>
+        <div><label>시간 <small>(선택)</small></label><input id="evTime" type="time" /></div>
+      </div>
+      <label>담당 가족</label>
+      <div id="evMembers" class="chips"></div>
+      <label>메모 <small>(선택)</small></label>
+      <textarea id="evMemo" rows="2" placeholder="장소·준비물 등"></textarea>
+      <div class="row end">
+        <button id="evDelete" class="btn ghost danger sm hidden">삭제</button>
+        <button id="evSave" class="btn primary">저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 구성원 관리 -->
+<div id="memberModal" class="overlay hidden">
+  <div class="sheet">
+    <div class="sheet-head"><span>가족 구성원</span><button class="x" data-close-mem>×</button></div>
+    <div class="sheet-body">
+      <div id="memList" class="mem-list"></div>
+      <label>새 구성원</label>
+      <div class="row2">
+        <input id="memName" type="text" placeholder="이름 (예: 엄마)" />
+        <input id="memColor" type="color" value="#38bdf8" />
+      </div>
+      <div class="row end"><button id="memAdd" class="btn primary sm">추가</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 -->
+<div id="menuModal" class="overlay hidden">
+  <div class="sheet narrow">
+    <div class="sheet-head"><span>설정</span><button class="x" data-close-menu>×</button></div>
+    <div class="sheet-body">
+      <p class="muted">가족 코드: <b id="curCode"></b></p>
+      <button id="btnShare" class="btn sm">📋 코드·비번 공유 문구 복사</button>
+      <button id="btnReload" class="btn sm">🔄 지금 동기화</button>
+      <button id="btnLeave" class="btn ghost danger sm">로그아웃(이 기기에서 나가기)</button>
+      <p class="muted small">같은 가족 코드+비밀번호를 다른 가족 폰에 입력하면 같은 일정이 공유됩니다.</p>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+</script>
+</body>
+</html>

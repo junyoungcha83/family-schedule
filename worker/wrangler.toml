@@ -1,0 +1,9 @@
+name = "family-schedule-api"
+main = "src/index.js"
+compatibility_date = "2025-05-01"
+
+# KV namespace — 아래 명령으로 생성한 뒤 출력된 id 를 채우세요:
+#   cd worker && npx wrangler kv namespace create SCHED
+[[kv_namespaces]]
+binding = "SCHED"
+id = "PUT_KV_NAMESPACE_ID_HERE"
