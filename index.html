@@ -42,8 +42,14 @@
     <button id="btnMenu" class="ic" title="설정">⋯</button>
   </header>
 
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-view="cal">📅 달력</button>
+    <button class="tab" data-view="list">📋 목록</button>
+  </div>
+
   <div class="weekrow" id="weekrow"></div>
   <main id="calendar" class="calendar"></main>
+  <main id="listView" class="listview hidden"></main>
 
   <!-- 하루 일정 패널 -->
   <div id="dayPanel" class="daypanel hidden">

@@ -16,6 +16,8 @@ let view = new Date(); view.setDate(1);
 let selDate = todayStr();
 let editingEventId = null;
 let evMember = null;     // 일정 모달에서 선택된 담당자 id
+let viewMode = "cal";    // 'cal' | 'list'
+let showPast = false;    // 목록 뷰: 지난 일정 펼침
 
 // ── 로컬 저장 ──
 const saveCreds = () => { localStorage.setItem("fs:code", state.code); localStorage.setItem("fs:pw", state.pw); };
@@ -65,7 +67,8 @@ function enterApp() {
   $("#onboard").classList.add("hidden");
   $("#app").classList.remove("hidden");
   $("#curCode").textContent = state.code;
-  render(); setSync(true); startPoll();
+  setView(localStorage.getItem("fs:view") || "cal");   // 마지막 본 탭 복원(내부에서 render)
+  setSync(true); startPoll();
 }
 
 // ── 동기화 ──
@@ -97,12 +100,93 @@ function eventsByDate() {
   for (const k in map) map[k].sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
   return map;
 }
+function setView(mode) {
+  viewMode = mode;
+  localStorage.setItem("fs:view", mode);
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.view === mode));
+  const isList = mode === "list";
+  $("#weekrow").classList.toggle("hidden", isList);
+  $("#calendar").classList.toggle("hidden", isList);
+  $("#listView").classList.toggle("hidden", !isList);
+  $("#prevM").classList.toggle("hidden", isList);
+  $("#nextM").classList.toggle("hidden", isList);
+  if (isList) $("#dayPanel").classList.add("hidden");
+  render();
+}
+
 function render() {
+  if (viewMode === "list") {
+    $("#title").textContent = "다가오는 일정";
+    renderList();
+    return;
+  }
   $("#title").textContent = `${view.getFullYear()}.${view.getMonth() + 1}`;
   if (!$("#weekrow").children.length)
     $("#weekrow").innerHTML = WD.map((d, i) => `<div class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
   renderCalendar();
   renderDayPanel();
+}
+
+// ── 목록 뷰: 시간순 ──
+function ddayLabel(date, today) {
+  const diff = Math.round((new Date(date + "T00:00") - new Date(today + "T00:00")) / 86400000);
+  if (diff === 0) return "오늘";
+  if (diff === 1) return "내일";
+  if (diff === -1) return "어제";
+  return diff > 0 ? `D-${diff}` : `D+${-diff}`;
+}
+function evRow(e) {
+  const mem = memberById(e.memberId);
+  const c = mem?.color || "#8aa0b6";
+  const row = document.createElement("div");
+  row.className = "evrow"; row.style.borderLeftColor = c;
+  row.innerHTML = `<span class="et">${e.time || "종일"}</span>
+    <div class="ebody"><div class="en">${esc(e.title)}</div>
+      ${e.memo ? `<div class="emeta">${esc(e.memo)}</div>` : ""}</div>
+    ${mem ? `<span class="who" style="background:${c}">${esc(mem.name)}</span>` : ""}`;
+  row.onclick = () => openEvent(e);
+  return row;
+}
+function renderGroups(box, list, today) {
+  let cur = null, group = null;
+  for (const e of list) {
+    if (e.date !== cur) {
+      cur = e.date;
+      const d = new Date(e.date + "T00:00");
+      const h = document.createElement("div");
+      h.className = "lv-date" + (e.date === today ? " todayh" : "");
+      h.innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})<span class="lv-dday">${ddayLabel(e.date, today)}</span>`;
+      box.appendChild(h);
+      group = document.createElement("div"); group.className = "lv-group"; box.appendChild(group);
+    }
+    group.appendChild(evRow(e));
+  }
+}
+function renderList() {
+  const box = $("#listView"); box.innerHTML = "";
+  const add = document.createElement("button");
+  add.className = "btn primary"; add.style.cssText = "width:100%;margin:2px 0 4px;";
+  add.textContent = "＋ 일정 추가";
+  add.onclick = () => openEvent(null);
+  box.appendChild(add);
+
+  const evs = [...state.events].sort((a, b) => (a.date + (a.time || "99")).localeCompare(b.date + (b.time || "99")));
+  const today = todayStr();
+  const upcoming = evs.filter((e) => e.date >= today);
+  const past = evs.filter((e) => e.date < today);
+
+  if (!evs.length) { box.insertAdjacentHTML("beforeend", `<div class="lv-empty">등록된 일정이 없어요.<br>＋ 일정 추가로 만들어 보세요.</div>`); return; }
+  if (upcoming.length) renderGroups(box, upcoming, today);
+  else box.insertAdjacentHTML("beforeend", `<div class="lv-empty">다가오는 일정이 없어요.</div>`);
+
+  if (past.length) {
+    const btn = document.createElement("button");
+    btn.className = "lv-past";
+    btn.textContent = showPast ? `▲ 지난 일정 ${past.length}개 숨기기` : `▼ 지난 일정 ${past.length}개 보기`;
+    btn.onclick = () => { showPast = !showPast; renderList(); };
+    box.appendChild(btn);
+    if (showPast) renderGroups(box, past.slice().reverse(), today);
+  }
 }
 function renderCalendar() {
   const cal = $("#calendar"); cal.innerHTML = "";
@@ -140,18 +224,7 @@ function renderDayPanel() {
   const list = $("#dpList"); list.innerHTML = "";
   const evs = (eventsByDate()[selDate] || []);
   if (!evs.length) { list.innerHTML = `<div class="dp-empty">일정이 없어요.<br>＋ 일정 추가로 만들어 보세요.</div>`; return; }
-  for (const e of evs) {
-    const mem = memberById(e.memberId);
-    const c = mem?.color || "#8aa0b6";
-    const row = document.createElement("div");
-    row.className = "evrow"; row.style.borderLeftColor = c;
-    row.innerHTML = `<span class="et">${e.time || "종일"}</span>
-      <div class="ebody"><div class="en">${esc(e.title)}</div>
-        ${e.memo ? `<div class="emeta">${esc(e.memo)}</div>` : ""}</div>
-      ${mem ? `<span class="who" style="background:${c}">${esc(mem.name)}</span>` : ""}`;
-    row.onclick = () => openEvent(e);
-    list.appendChild(row);
-  }
+  for (const e of evs) list.appendChild(evRow(e));
 }
 
 // ── 일정 추가/수정 ──
@@ -193,7 +266,7 @@ async function saveEvent() {
   selDate = ev.date;
   $("#eventModal").classList.add("hidden");
   await apiOp("upsertEvent", ev);
-  openDay();
+  if (viewMode === "cal") openDay();
 }
 async function deleteEvent() {
   if (!editingEventId) return;
@@ -231,6 +304,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 $("#obJoin").onclick = () => tryJoin($("#obCode").value, $("#obPw").value);
 $("#obPw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#obJoin").click(); });
 
+document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setView(t.dataset.view)));
 $("#prevM").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
 $("#nextM").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
 $("#btnToday").onclick = () => { const t = new Date(); view = new Date(t.getFullYear(), t.getMonth(), 1); selDate = todayStr(); render(); };
