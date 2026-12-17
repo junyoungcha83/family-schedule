@@ -4,7 +4,6 @@ const API = localStorage.getItem("fs:api") || "https://family-schedule-api.junyo
 
 const PALETTE = ["#38bdf8", "#fb7185", "#34d399", "#fbbf24", "#a78bfa", "#f97316", "#22d3ee", "#e879f9"];
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
-const WD_MON = ["월", "화", "수", "목", "금", "토", "일"];   // 달력은 월요일부터
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TAB_COLORS = ["#fde68a", "#a7e3d6", "#fbcfe0", "#b9e8a4", "#a9dcec", "#c7aef0"];
 
@@ -142,7 +141,7 @@ function render() {
   }
   $("#title").textContent = `${view.getFullYear()}.${view.getMonth() + 1}`;
   if (!$("#weekrow").children.length)
-    $("#weekrow").innerHTML = WD_MON.map((d, i) => `<div class="${i === 6 ? "sun" : i === 5 ? "sat" : ""}">${d}</div>`).join("");
+    $("#weekrow").innerHTML = WD.map((d, i) => `<div class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
   renderMonths();
   renderCalendar();
   renderDayPanel();
@@ -217,7 +216,7 @@ function renderCalendar() {
   const cal = $("#calendar"); cal.innerHTML = "";
   const y = view.getFullYear(), m = view.getMonth();
   const first = new Date(y, m, 1);
-  const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7)); // 그 주 월요일부터
+  const start = new Date(first); start.setDate(1 - first.getDay()); // 그 주 일요일부터
   const byDate = eventsByDate();
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
