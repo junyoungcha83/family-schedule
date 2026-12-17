@@ -335,6 +335,22 @@ $("#obPw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#obJoi
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setView(t.dataset.view)));
 $("#prevM").onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
 $("#nextM").onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+// 새로고침: 서버 일정 바로 받기 + 앱 새 버전 확인(있으면 받아서 다시 열기)
+$("#btnRefresh").onclick = async () => {
+  const b = $("#btnRefresh");
+  if (b.classList.contains("spin")) return;
+  b.classList.add("spin");
+  const t0 = Date.now();
+  await refresh();
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      await reg.update();
+      if (reg.installing || reg.waiting) { setTimeout(() => location.reload(), 600); return; }
+    }
+  } catch {}
+  setTimeout(() => b.classList.remove("spin"), Math.max(0, 500 - (Date.now() - t0)));
+};
 $("#btnToday").onclick = () => { const t = new Date(); view = new Date(t.getFullYear(), t.getMonth(), 1); selDate = todayStr(); render(); };
 $("#dpAdd").onclick = () => openEvent(null);
 $("#dpClose").onclick = () => { $("#dayPanel").classList.add("hidden"); render(); };
