@@ -4,12 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
 <title>가족스케줄</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="styles.css" />
 <link rel="manifest" href="manifest.webmanifest" />
-<meta name="theme-color" content="#0e1726" />
+<meta name="theme-color" content="#efe7e1" />
 <link rel="icon" type="image/svg+xml" href="icon.svg" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="가족스케줄" />
 <link rel="apple-touch-icon" href="icon.svg" />
 </head>
@@ -47,8 +48,14 @@
     <button class="tab" data-view="list">📋 목록</button>
   </div>
 
-  <div class="weekrow" id="weekrow"></div>
-  <main id="calendar" class="calendar"></main>
+  <div id="calCard" class="calcard">
+    <nav id="months" class="months"></nav>
+    <div class="calsheet">
+      <div class="weekrow" id="weekrow"></div>
+      <main id="calendar" class="calendar"></main>
+      <div id="bigMonth" class="bigmonth"></div>
+    </div>
+  </div>
   <main id="listView" class="listview hidden"></main>
 
   <!-- 하루 일정 패널 -->

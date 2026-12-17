@@ -4,6 +4,9 @@ const API = localStorage.getItem("fs:api") || "https://family-schedule-api.junyo
 
 const PALETTE = ["#38bdf8", "#fb7185", "#34d399", "#fbbf24", "#a78bfa", "#f97316", "#22d3ee", "#e879f9"];
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
+const WD_MON = ["월", "화", "수", "목", "금", "토", "일"];   // 달력은 월요일부터
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const TAB_COLORS = ["#fde68a", "#a7e3d6", "#fbcfe0", "#b9e8a4", "#a9dcec", "#c7aef0"];
 
 const $ = (s) => document.querySelector(s);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2));
@@ -111,12 +114,18 @@ function eventsByDate() {
   for (const k in map) map[k].sort((a, b) => (a.time || (a.cont ? "00" : "99")).localeCompare(b.time || (b.cont ? "00" : "99")));
   return map;
 }
+// 월 탭(Jan~Dec) — 누르면 보고 있는 해의 그 달로
+function renderMonths() {
+  const box = $("#months"), y = view.getFullYear(), cur = view.getMonth();
+  box.innerHTML = MONTHS.map((t, i) => `<button data-m="${i}" class="mt${i === cur ? " on" : ""}" style="background:${TAB_COLORS[i % TAB_COLORS.length]}">${t}</button>`).join("");
+  box.querySelectorAll(".mt").forEach((b) => (b.onclick = () => { view = new Date(y, +b.dataset.m, 1); render(); }));
+}
 function setView(mode) {
   viewMode = mode;
   localStorage.setItem("fs:view", mode);
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.view === mode));
   const isList = mode === "list";
-  $("#weekrow").classList.toggle("hidden", isList);
+  $("#calCard").classList.toggle("hidden", isList);
   $("#calendar").classList.toggle("hidden", isList);
   $("#listView").classList.toggle("hidden", !isList);
   $("#prevM").classList.toggle("hidden", isList);
@@ -133,7 +142,8 @@ function render() {
   }
   $("#title").textContent = `${view.getFullYear()}.${view.getMonth() + 1}`;
   if (!$("#weekrow").children.length)
-    $("#weekrow").innerHTML = WD.map((d, i) => `<div class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
+    $("#weekrow").innerHTML = WD_MON.map((d, i) => `<div class="${i === 6 ? "sun" : i === 5 ? "sat" : ""}">${d}</div>`).join("");
+  renderMonths();
   renderCalendar();
   renderDayPanel();
 }
@@ -207,7 +217,7 @@ function renderCalendar() {
   const cal = $("#calendar"); cal.innerHTML = "";
   const y = view.getFullYear(), m = view.getMonth();
   const first = new Date(y, m, 1);
-  const start = new Date(first); start.setDate(1 - first.getDay()); // 그 주 일요일부터
+  const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7)); // 그 주 월요일부터
   const byDate = eventsByDate();
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
@@ -228,6 +238,10 @@ function renderCalendar() {
     cell.onclick = () => { selDate = ds; openDay(); render(); };
     cal.appendChild(cell);
   }
+  // 오른쪽 아래 큰 월 숫자 — 마지막 칸이 비어 있으면 진하게, 일정과 겹치면 옅게
+  const last = cal.lastElementChild, big = $("#bigMonth");
+  big.textContent = m + 1;
+  big.classList.toggle("faint", !last.classList.contains("oth") || last.querySelector(".ev,.more") != null);
 }
 
 // ── 하루 패널 ──
