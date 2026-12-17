@@ -18,6 +18,7 @@ let editingEventId = null;
 let evMember = null;     // 일정 모달에서 선택된 담당자 id
 let viewMode = "cal";    // 'cal' | 'list'
 let showPast = false;    // 목록 뷰: 지난 일정 펼침
+let pollTimer = null;    // 20초 자동 동기화
 
 // ── 로컬 저장 ──
 const saveCreds = () => { localStorage.setItem("fs:code", state.code); localStorage.setItem("fs:pw", state.pw); };
@@ -93,11 +94,21 @@ function startPoll() {
 }
 
 // ── 달력 ──
+const isExt = (e) => String(e.id).startsWith("sec:");   // 비서앱(네이버 달력)에서 온 읽기 전용 일정
+const endOf = (e) => (e.endDate && e.endDate > e.date ? e.endDate : e.date);
+const nextDay = (s) => { const d = new Date(s + "T00:00"); d.setDate(d.getDate() + 1); return ymd(d); };
+const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8)}`;
+const evColor = (e) => memberById(e.memberId)?.color || e.color || "#8aa0b6";
 const memberById = (id) => state.members.find((m) => m.id === id);
 function eventsByDate() {
   const map = {};
-  for (const e of state.events) (map[e.date] = map[e.date] || []).push(e);
-  for (const k in map) map[k].sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+  for (const e of state.events) {
+    // 여러 날 일정은 날마다 넣기(둘째 날부터는 시각 대신 '계속')
+    let d = e.date;
+    for (let i = 0; i < 366 && (i === 0 || d <= endOf(e)); i++, d = nextDay(d))
+      (map[d] = map[d] || []).push(i ? { ...e, time: "", cont: true } : e);
+  }
+  for (const k in map) map[k].sort((a, b) => (a.time || (a.cont ? "00" : "99")).localeCompare(b.time || (b.cont ? "00" : "99")));
   return map;
 }
 function setView(mode) {
@@ -137,14 +148,17 @@ function ddayLabel(date, today) {
 }
 function evRow(e) {
   const mem = memberById(e.memberId);
-  const c = mem?.color || "#8aa0b6";
+  const c = evColor(e), tag = mem?.name || e.cal;
   const row = document.createElement("div");
   row.className = "evrow"; row.style.borderLeftColor = c;
-  row.innerHTML = `<span class="et">${e.time || "종일"}</span>
+  row.innerHTML = `<span class="et">${e.time || (e.cont ? "계속" : "종일")}</span>
     <div class="ebody"><div class="en">${esc(e.title)}</div>
+      ${endOf(e) !== e.date ? `<div class="emeta">${md(e.date)} ~ ${md(e.endDate)}</div>` : ""}
       ${e.memo ? `<div class="emeta">${esc(e.memo)}</div>` : ""}</div>
-    ${mem ? `<span class="who" style="background:${c}">${esc(mem.name)}</span>` : ""}`;
-  row.onclick = () => openEvent(e);
+    ${tag ? `<span class="who" style="background:${c}">${esc(tag)}</span>` : ""}`;
+  row.onclick = () => isExt(e)
+    ? alert(`'${e.title}' 은(는) 네이버 달력(${e.cal})에서 자동으로 온 일정이에요.\n고치거나 지우려면 네이버 캘린더에서 바꿔 주세요. 한 시간 안에 여기에도 반영돼요.`)
+    : openEvent(e);
   return row;
 }
 function renderGroups(box, list, today) {
@@ -172,8 +186,9 @@ function renderList() {
 
   const evs = [...state.events].sort((a, b) => (a.date + (a.time || "99")).localeCompare(b.date + (b.time || "99")));
   const today = todayStr();
-  const upcoming = evs.filter((e) => e.date >= today);
-  const past = evs.filter((e) => e.date < today);
+  const seen = new Set(); // 매년 반복(생일 등)은 다가오는 한 번만
+  const upcoming = evs.filter((e) => endOf(e) >= today && !(e.series && (seen.has(e.series) || !seen.add(e.series))));
+  const past = evs.filter((e) => endOf(e) < today);
 
   if (!evs.length) { box.insertAdjacentHTML("beforeend", `<div class="lv-empty">등록된 일정이 없어요.<br>＋ 일정 추가로 만들어 보세요.</div>`); return; }
   if (upcoming.length) renderGroups(box, upcoming, today);
@@ -203,7 +218,7 @@ function renderCalendar() {
     cell.innerHTML = `<span class="dn">${d.getDate()}</span>`;
     const evs = byDate[ds] || [];
     evs.slice(0, 3).forEach((e) => {
-      const c = memberById(e.memberId)?.color || "#8aa0b6";
+      const c = evColor(e);
       const div = document.createElement("div");
       div.className = "ev"; div.style.background = c;
       div.textContent = (e.time ? e.time + " " : "") + e.title;

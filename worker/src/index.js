@@ -21,7 +21,16 @@ async function sha(s) {
 }
 
 const norm = (s) => (s || "").trim().toLowerCase();
-const pub = (d) => ({ exists: true, members: d.members, events: d.events, rev: d.rev, updated: d.updated });
+// 비서앱이 'ext:<가족코드>' 에 써 주는 읽기 전용 일정(놀자·기념일·우리가족 일정표)을 가족 일정에 합쳐 내보낸다.
+// 저장은 따로 하므로 어느 쪽이 써도 서로 덮어쓰지 않는다.
+const EXT_ID = "sec:";
+async function pub(env, code, d) {
+  const x = await env.SCHED.get("ext:" + code, "json");
+  return {
+    exists: true, members: d.members, events: x ? [...d.events, ...x.events] : d.events,
+    rev: x ? `${d.rev}.${x.rev}` : d.rev, updated: Math.max(d.updated || 0, x?.updated || 0),
+  };
+}
 
 export default {
   async fetch(req, env) {
@@ -37,7 +46,7 @@ export default {
       if (!raw) return json({ exists: false });
       const d = JSON.parse(raw);
       if (d.passHash && d.passHash !== (await sha(pw))) return json({ error: "bad_password" }, 401);
-      return json(pub(d));
+      return json(await pub(env, code, d));
     }
 
     // ── 쓰기(op 단위) ──
@@ -61,6 +70,7 @@ export default {
       }
 
       const p = body.payload || {};
+      if (/Event$/.test(op) && String(p.id || "").startsWith(EXT_ID)) return json({ error: "read_only" }, 403);
       switch (op) {
         case "init":
           if (Array.isArray(p.members) && !d.members.length) d.members = p.members;
@@ -92,7 +102,7 @@ export default {
       d.rev = (d.rev || 0) + 1;
       d.updated = Date.now();
       await env.SCHED.put(key, JSON.stringify(d));
-      return json(pub(d));
+      return json(await pub(env, code, d));
     }
 
     return json({ error: "method_not_allowed" }, 405);
