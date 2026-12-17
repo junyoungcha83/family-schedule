@@ -160,10 +160,10 @@ function evRow(e) {
   const c = evColor(e), tag = mem?.name || e.cal;
   const row = document.createElement("div");
   row.className = "evrow"; row.style.borderLeftColor = c;
-  row.innerHTML = `<span class="et">${e.time || (e.cont ? "계속" : "종일")}</span>
-    <div class="ebody"><div class="en">${esc(e.title)}</div>
+  row.innerHTML = `<div class="ebody"><div class="en">${esc(e.title)}</div>
       ${endOf(e) !== e.date ? `<div class="emeta">${md(e.date)} ~ ${md(e.endDate)}</div>` : ""}
       ${e.memo ? `<div class="emeta">${esc(e.memo)}</div>` : ""}</div>
+    <span class="et">${e.time || (e.cont ? "계속" : "종일")}</span>
     ${tag ? `<span class="who" style="background:${c}">${esc(tag)}</span>` : ""}`;
   row.onclick = () => isExt(e)
     ? alert(`'${e.title}' 은(는) 네이버 달력(${e.cal})에서 자동으로 온 일정이에요.\n고치거나 지우려면 네이버 캘린더에서 바꿔 주세요. 한 시간 안에 여기에도 반영돼요.`)
@@ -230,7 +230,7 @@ function renderCalendar() {
       const c = evColor(e);
       const div = document.createElement("div");
       div.className = "ev"; div.style.background = c;
-      div.textContent = (e.time ? e.time + " " : "") + e.title;
+      div.textContent = e.title + (e.time ? " " + e.time : "");
       cell.appendChild(div);
     });
     if (evs.length > 3) { const mo = document.createElement("div"); mo.className = "more"; mo.textContent = `+${evs.length - 3}`; cell.appendChild(mo); }
