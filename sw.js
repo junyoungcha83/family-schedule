@@ -1,6 +1,6 @@
 // 앱 셸 오프라인 캐시. 캐시 이름을 바꾸면 옛 캐시 자동 폐기.
 // Pages 는 max-age=600 이라 브라우저 HTTP 캐시를 거치면 10분간 옛 파일이 남음 → 항상 no-cache(서버 확인)로 받음.
-const CACHE = "family-schedule-v11";
+const CACHE = "family-schedule-v12";
 const ASSETS = ["./", "./index.html", "./app.js", "./styles.css", "./manifest.webmanifest", "./icon.svg", "./icon-maskable.svg"];
 
 self.addEventListener("install", (e) => {

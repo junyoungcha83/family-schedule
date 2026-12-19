@@ -96,7 +96,7 @@ function startPoll() {
 }
 
 // ── 달력 ──
-const isExt = (e) => String(e.id).startsWith("sec:");   // 비서앱(네이버 달력)에서 온 읽기 전용 일정
+const isExt = (e) => /^(sec|fest):/.test(String(e.id));   // 비서앱(네이버 달력)·행사 앱(✅ 고른 행사)에서 온 읽기 전용 일정
 const endOf = (e) => (e.endDate && e.endDate > e.date ? e.endDate : e.date);
 const nextDay = (s) => { const d = new Date(s + "T00:00"); d.setDate(d.getDate() + 1); return ymd(d); };
 const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8)}`;
@@ -165,7 +165,9 @@ function evRow(e) {
       ${e.memo ? `<div class="emeta">${esc(e.memo)}</div>` : ""}</div>
     <span class="et">${e.time || (e.cont ? "계속" : "종일")}</span>
     ${tag ? `<span class="who" style="background:${c}">${esc(tag)}</span>` : ""}`;
-  row.onclick = () => isExt(e)
+  row.onclick = () => String(e.id).startsWith("fest:")
+    ? (confirm(`'${e.title}' 은(는) 행사 앱에서 ✅ 고른 행사예요.\n행사 앱에서 자세히 보거나 고르기를 풀 수 있어요. 행사 앱을 열까요?`) && window.open("https://junyoungcha83.github.io/fest/#" + encodeURIComponent(e.id.slice(5)), "_blank", "noopener"))
+    : isExt(e)
     ? alert(`'${e.title}' 은(는) 네이버 달력(${e.cal})에서 자동으로 온 일정이에요.\n고치거나 지우려면 네이버 캘린더에서 바꿔 주세요. 한 시간 안에 여기에도 반영돼요.`)
     : openEvent(e);
   return row;
